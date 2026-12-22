@@ -1,0 +1,98 @@
+name: build-macos-intel
+
+# Intel (x86_64) Mac 的 .app。macos-13 是 GitHub 上最后的 Intel 构建机，
+# 产物与 Apple Silicon 版功能一致，只是二进制架构不同。
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Check machine architecture
+        run: |
+          uname -m
+          python -c "import platform, sys; print(platform.machine(), sys.version)"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --force-reinstall --no-deps pypdfium2
+
+      - name: Self-check on this machine
+        run: |
+          python -m py_compile app.py core.py printer.py
+          python - <<'PY'
+          import platform, sys
+          from PIL import Image
+          import core, printer
+
+          # 拖拽组件与 Tk 能初始化
+          import tkinter as tk
+          import tkinterdnd2 as dnd
+          root = dnd.TkinterDnD.Tk()
+          root.withdraw()
+          root.update()
+          root.destroy()
+          print("TkinterDnD: OK")
+
+          # PDF 渲染引擎能加载（pypdfium2 的原生库必须匹配本机架构）
+          import pypdfium2 as pdfium
+          doc = pdfium.PdfDocument.new()
+          page = doc.new_page(595, 842)
+          doc.save("/tmp/_selfcheck.pdf")
+          labels = core.load_documents("/tmp/_selfcheck.pdf")
+          print("PDF 渲染: OK,", len(labels), "页")
+
+          # 排版主流程
+          im = Image.new("RGB", (1200, 700), "white")
+          pages = core.compose([im, im], core.Layout())
+          core.save_pdf(pages, "/tmp/_selfcheck_out.pdf", 300)
+          print("排版输出: OK")
+
+          assert platform.machine() == "x86_64", "构建机不是 Intel，产物架构不对"
+          PY
+
+      - name: Build .app
+        run: python -m PyInstaller --noconfirm --clean app_mac.spec
+
+      - name: Verify bundle architecture
+        run: |
+          set -e
+          APP="dist/发票打印助手.app"
+          echo "=== 非 x86_64 的可执行文件 ==="
+          bad=0
+          while IFS= read -r f; do
+            arch=$(lipo -archs "$f" 2>/dev/null || true)
+            case "$arch" in
+              *x86_64*) ;;
+              "") ;;  # 非 Mach-O（脚本等），跳过
+              *) echo "架构不符: $arch  $f"; bad=1 ;;
+            esac
+          done < <(find "$APP" -type f \( -name "*.dylib" -o -name "*.so" -o -perm +111 \) 2>/dev/null)
+          [ "$bad" = "0" ] && echo "全部二进制均为 x86_64 ✅"
+          echo "主程序: $(lipo -archs "$APP/Contents/MacOS/InvoicePrinter")"
+          lipo -archs "$APP/Contents/MacOS/InvoicePrinter" | grep -q x86_64
+
+      - name: Package
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent "发票打印助手.app" "发票打印助手-mac-intel.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoice-printer-macos-intel
+          path: dist/发票打印助手-mac-intel.zip
+          if-no-files-found: error
