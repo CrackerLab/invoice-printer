@@ -86,6 +86,27 @@ jobs:
           echo "主程序: $(lipo -archs "$APP/Contents/MacOS/InvoicePrinter")"
           lipo -archs "$APP/Contents/MacOS/InvoicePrinter" | grep -q x86_64
 
+      - name: Smoke test (launch on Intel)
+        run: |
+          APP="dist/发票打印助手.app"
+          "$APP/Contents/MacOS/InvoicePrinter" &
+          PID=$!
+          sleep 8
+          if kill -0 $PID 2>/dev/null; then
+            echo "启动正常，进程存活 ✅"
+            kill $PID 2>/dev/null || true
+          else
+            echo "进程已退出，启动失败 ❌"
+            exit 1
+          fi
+
+      - name: Prune foreign-arch helper libs
+        run: |
+          # tkinterdnd2 会把所有平台的库一起打进来；这里删掉 arm64 备用库，
+          # 包内只留 x86_64，避免误加载或分发时混淆
+          rm -rf "dist/发票打印助手.app/Contents/Frameworks/tkinterdnd2/tkdnd/osx-arm64"                  "dist/发票打印助手.app/Contents/Frameworks/tkinterdnd2/tkdnd/osx-arm64-tcl9"
+          codesign --force -s - --deep "dist/发票打印助手.app/Contents/MacOS/InvoicePrinter" || true
+
       - name: Package
         run: |
           cd dist
