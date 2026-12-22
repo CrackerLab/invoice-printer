@@ -1,6 +1,7 @@
 name: build-macos-intel
 
-# Intel (x86_64) Mac 的 .app。macos-13 是 GitHub 上最后的 Intel 构建机，
+# Intel (x86_64) Mac 的 .app。用 macos-15-intel —— 这是 GitHub 目前唯一的
+# Intel 构建机标签（macos-13 已于 2025-12 退役，排再久也排不到机器）。
 # 产物与 Apple Silicon 版功能一致，只是二进制架构不同。
 
 on:
@@ -10,7 +11,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
