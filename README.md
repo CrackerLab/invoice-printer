@@ -50,6 +50,14 @@ sh build_mac.sh
 **路线 B：云端打包**
 推送到 GitHub 后 `build-macos.yml` 自动执行，在 Actions 里下载 `invoice-printer-macos`。
 
+**Intel（x86_64）Mac 专用版**：由 `build-macos-intel.yml` 在 `macos-15-intel` 上构建，
+Actions 里下载 `invoice-printer-macos-intel`。它和 Apple Silicon 版是同一份源码，
+只是二进制架构不同；构建流程会在 Intel 机器上真实跑一遍排版和 PDF 渲染，
+并逐个校验包内二进制必须是 x86_64。
+
+> `build_mac.sh` 只能产出**当前这台机器**的架构：Apple Silicon 上跑出来是 arm64，
+> Intel Mac 上跑出来才是 x86_64。要 Intel 包就用云端那条路。
+
 > 云端下来的包没有代码签名，浏览器下载后会被 Gatekeeper 拦住。
 > 右键点应用 →「打开」，或执行一次：
 > `xattr -dr com.apple.quarantine 发票打印助手.app`
@@ -130,7 +138,8 @@ sh build_mac.sh
 ├── build_mac.sh        # macOS 一键打包
 ├── run_dev.bat         # 不打包直接运行
 ├── .github/workflows/build.yml        # Windows 云端构建
-├── .github/workflows/build-macos.yml  # macOS 云端构建
+├── .github/workflows/build-macos.yml  # macOS 云端构建（Apple Silicon）
+├── .github/workflows/build-macos-intel.yml  # Intel Mac 云端构建（macos-15-intel）
 └── 示例_排版效果.pdf    # 用假发票跑出来的效果样张
 ```
 
